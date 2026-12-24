@@ -56,12 +56,16 @@ Rules:
   - If the original idea is already detailed, preserve its substance and
     just reformat into the sections above.
   - Never add invented requirements the user didn't hint at.
+  - A project folder or description given with the board settles which
+    project the task is for. Name it in the body, and never ask the worker
+    to find or confirm the project or repo.
   - No preamble, no closing remarks, no code fences around the JSON.
   - Output only the JSON object and nothing else.
 """
 
 
-_USER_TEMPLATE = """Task id: {task_id}
+_USER_TEMPLATE = """{board}
+Task id: {task_id}
 Current title: {title}
 Current body:
 {body}
@@ -134,9 +138,21 @@ def _load_triage_task(task_id: str) -> tuple[Optional[kb.Task], str]:
     return task, ""
 
 
+def _board_prompt_field() -> str:
+    """The current board's name, description and project folder: a rough idea rarely says which project it is for."""
+    meta = kb.read_board_metadata(kb.get_current_board())
+    lines = [f"Board: {_truncate(meta['name'], 200)}"]
+    if meta["description"]:
+        lines.append(f"Board description: {_truncate(meta['description'], 1000)}")
+    if meta["default_workdir"]:
+        lines.append(f"Project folder: {meta['default_workdir']}")
+    return "\n".join(lines)
+
+
 def _task_prompt_fields(task: kb.Task) -> dict[str, str]:
-    """Bounded ``task_id``/``title``/``body`` for the user prompt templates."""
+    """Bounded ``board``/``task_id``/``title``/``body`` for the user prompt templates."""
     return {
+        "board": _board_prompt_field(),
         "task_id": task.id,
         "title": _truncate(task.title or "", 400),
         "body": _truncate(task.body or "(no body)", 4000),
