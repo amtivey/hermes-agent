@@ -41,6 +41,7 @@ into a small graph of concrete child tasks and route each one to the best-
 matching profile from the available roster.
 
 You will be given:
+  - The board, with its description and project folder if it has them
   - The original task title and body
   - The list of available profiles (each with name + description)
   - The fallback "default_assignee" used when no profile fits
@@ -74,6 +75,9 @@ Rules:
     and the system will route to the default_assignee.
   - Each child task body is what a fresh worker will read with no other
     context — be specific about goal, approach, and acceptance criteria.
+  - A project folder or description given with the board settles which
+    project the task is for. Name it in every task body, and never create a
+    task or step to find or confirm the project or repo.
 
 When the task is genuinely a single unit of work (no useful decomposition),
 return:
@@ -94,7 +98,8 @@ No preamble, no closing remarks, no code fences. Output only the JSON object.
 """
 
 
-_USER_TEMPLATE = """Task id: {task_id}
+_USER_TEMPLATE = """{board}
+Task id: {task_id}
 Title: {title}
 Body:
 {body}
