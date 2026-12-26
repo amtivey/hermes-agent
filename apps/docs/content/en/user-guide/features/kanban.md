@@ -1043,6 +1043,10 @@ kanban:
   default_workdir: ~/work/active-project
 ```
 
+All boards share these slots. The gateway hands them out by card priority across every board, then
+oldest first, so use one priority scale for all your boards. On a single board, a card in `review`
+still gets one slot before that board's `ready` cards.
+
 The concurrency caps — `kanban.max_in_progress`, `kanban.max_in_progress_per_profile` and
 `kanban.max_spawn` — are re-read on every dispatcher tick, so an edit takes effect within one
 `kanban.dispatch_interval_seconds` **without restarting the gateway** (a restart interrupts every
