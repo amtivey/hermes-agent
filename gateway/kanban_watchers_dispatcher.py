@@ -270,8 +270,8 @@ class _KanbanDispatcher:
         self.disabled_corrupt_boards.pop(slug, None)
         return True
 
-    def tick_once_for_board(self, slug: str) -> Optional[object]:
-        """Run one dispatch_once for a specific board.
+    def tick_once_for_board(self, slug: str, floor: Optional[tuple[int, int]] = None) -> Optional[object]:
+        """Run one dispatch_once for a specific board, down to the rank ``floor``.
 
         The per-board DB is opened explicitly so boards never share a
         connection or claim across each other.
@@ -292,7 +292,7 @@ class _KanbanDispatcher:
             # dispatch_once runs off-turn, where get_secret fails closed (#151126).
             with _default_profile_secret_scope(), _kb.pin_first_board_resolution():
                 conn = _kbc().connect(board=slug)
-                return _kbd().dispatch_once(conn, board=slug, **kwargs)
+                return _kbd().dispatch_once(conn, board=slug, floor=floor, **kwargs)
         except Exception as exc:
             if self.is_corrupt_board_db_error(exc):
                 self.disabled_corrupt_boards[slug] = (fingerprint, time.monotonic())
@@ -313,8 +313,39 @@ class _KanbanDispatcher:
                     conn.close()
 
     def tick_once(self) -> list[tuple[str, Optional[object]]]:
-        """Run one dispatch_once per board. Returns (slug, result) pairs."""
-        return [(slug, self.tick_once_for_board(slug)) for slug in self._board_slugs()]
+        """Run one dispatch_once per board. Returns (slug, result) pairs.
+
+        The boards share the host's slots, so the board with the highest-priority
+        card goes first, and only down to the next board's top card. What it holds
+        back takes its turn on the next tick. A board without a card to spawn still
+        ticks, for reclaims and promotions.
+        """
+        ranked = [(self._top_rank(slug), slug) for slug in self._board_slugs()]
+        waiting = sorted((r for r in ranked if r[0] is not None), key=lambda r: r[0])
+        floors = [rank for rank, _slug in waiting[1:]] + [None]
+        idle = [slug for rank, slug in ranked if rank is None]
+        return [(slug, self.tick_once_for_board(slug, floor)) for (_rank, slug), floor in zip(waiting, floors)] \
+            + [(slug, self.tick_once_for_board(slug)) for slug in idle]
+
+    def _top_rank(self, slug: str) -> Optional[tuple[int, int]]:
+        """Rank of the board's first spawnable card; None without one or when it can't be read (the tick reports that)."""
+        if slug in self.disabled_corrupt_boards:
+            return None
+        conn = None
+        try:
+            from hermes_cli import kanban_db as _kb
+            with _default_profile_secret_scope(), _kb.pin_first_board_resolution():
+                conn = _kbc().connect(board=slug)
+                return _kbd().top_dispatch_rank(
+                    conn, default_assignee=self.settings.default_assignee,
+                    max_in_progress_per_profile=self.settings.max_in_progress_per_profile)
+        except Exception:  # health: allow BLE001 -- an unreadable board only loses its rank; its own tick reports the error
+            logger.debug("kanban dispatcher: no rank for board %s", slug, exc_info=True)
+            return None
+        finally:
+            if conn is not None:
+                with contextlib.suppress(Exception):
+                    conn.close()
 
     def ready_nonempty(self) -> bool:
         """Is there a ready+assigned+unclaimed task on ANY board the dispatcher would spawn for?
