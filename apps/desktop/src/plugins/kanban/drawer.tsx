@@ -42,7 +42,6 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   $boardSlug,
   addComment,
-  boardKeyPrefix,
   deleteTask,
   estimateTask,
   fetchLog,
@@ -53,6 +52,7 @@ import {
   profilesKey,
   reassignTask,
   reclaimTask,
+  rereadBoards,
   routedToScope,
   taskKey,
   uploadAttachment,
@@ -942,15 +942,12 @@ export function TaskDrawer({
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: taskKey(scope, slug, id!) })
-    void qc.invalidateQueries({ queryKey: boardKeyPrefix(scope) })
+    void rereadBoards(scope)
   }
 
   const savePriority = async (priority: number) => {
     await patchTask(id!, { priority })
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: taskKey(scope, slug, id!) }),
-      qc.invalidateQueries({ queryKey: boardKeyPrefix(scope) })
-    ])
+    await Promise.all([qc.invalidateQueries({ queryKey: taskKey(scope, slug, id!) }), rereadBoards(scope)])
   }
 
   // Optimistic status change against the task cache; rolls back + toasts on a

@@ -125,7 +125,9 @@ describe('task priority editing', () => {
         body: { priority: 7 }
       })
     )
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe('7'))
+    await waitFor(() => expect((input as HTMLInputElement).disabled).toBe(false))
+    expect((input as HTMLInputElement).value).toBe('7')
+    expect($notifications.get()).toEqual([])
   })
 
   it('saves a changed integer on Enter', async () => {

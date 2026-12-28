@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -80,3 +81,26 @@ def test_a_card_that_cannot_start_does_not_hold_the_slots(tick):
     _card("aaa", "a1", 1)
     _card("aaa", "a0", 0, age=10)
     assert tick(2) == ["a1", "a0"]
+
+
+@pytest.mark.parametrize("reset_in", ["run", "worker log"])
+def test_a_card_held_until_its_quota_resets_gives_up_its_turn(tick, reset_in):
+    """The base cooldown is over; only the provider's reset time, wherever it was recorded, still holds z50."""
+    _card("zzz", "z50", 50)
+    now = int(time.time())
+    with kbc.connect_closing(board="zzz") as conn:
+        tid = kb.list_tasks(conn)[0].id
+        reset = {"quota_resets_at": now + 7200} if reset_in == "run" else {}
+        with kb.write_txn(conn):
+            conn.execute("INSERT INTO task_runs (task_id, profile, status, outcome, started_at, ended_at, metadata) "
+                         "VALUES (?, 'default', 'rate_limited', 'rate_limited', ?, ?, ?)",
+                         (tid, now - 3600, now - 3600, json.dumps(reset)))
+    if reset_in == "worker log":
+        log = kb.worker_log_path(tid, board="zzz")
+        log.parent.mkdir(parents=True, exist_ok=True)
+        when = time.strftime("%b %d, %I%p", time.gmtime(now + 7200))
+        log.write_text(f"You've hit your weekly limit · resets {when} (UTC)\n", encoding="utf-8")
+    _card("zzz", "z10", 10)
+    _card("aaa", "a20", 20)
+    _card("aaa", "a0", 0)
+    assert tick(2) == ["a20", "z10"]

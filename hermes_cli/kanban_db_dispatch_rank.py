@@ -31,6 +31,7 @@ def _dispatch_rank(row: sqlite3.Row) -> tuple[int, int]:
 def top_dispatch_rank(
     conn: sqlite3.Connection,
     *,
+    board: Optional[str] = None,
     default_assignee: Optional[str] = None,
     max_in_progress_per_profile: Optional[int] = None,
 ) -> Optional[tuple[int, int]]:
@@ -51,7 +52,7 @@ def top_dispatch_rank(
                 "SELECT COUNT(*) FROM tasks WHERE status = 'running' AND assignee = ?", (assignee,),
             ).fetchone()[0] >= max_in_progress_per_profile:
                 continue
-            if _kbd.check_respawn_guard(conn, row["id"], lane=lane) is None:
+            if _kbd.check_respawn_guard(conn, row["id"], lane=lane, board=board) is None:
                 ranks.append(_dispatch_rank(row))
                 break
     return min(ranks, default=None)

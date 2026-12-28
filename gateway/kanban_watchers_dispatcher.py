@@ -337,7 +337,7 @@ class _KanbanDispatcher:
             with _default_profile_secret_scope(), _kb.pin_first_board_resolution():
                 conn = _kbc().connect(board=slug)
                 return _kbd().top_dispatch_rank(
-                    conn, default_assignee=self.settings.default_assignee,
+                    conn, board=slug, default_assignee=self.settings.default_assignee,
                     max_in_progress_per_profile=self.settings.max_in_progress_per_profile)
         except Exception:  # health: allow BLE001 -- an unreadable board only loses its rank; its own tick reports the error
             logger.debug("kanban dispatcher: no rank for board %s", slug, exc_info=True)
